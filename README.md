@@ -1,9 +1,23 @@
-# FoundationRepairPromoLab MVP
+# Structural Assessment Console
 
-Cloudflare Worker for foundation repair companies, concrete leveling teams, basement stabilization contractors, and local structural repair marketers.
+`foundationrepairpromolab-mvp` has been reworked from a generic promo generator into a more practical structural assessment console.
 
-Uses:
+It now produces:
 
-- `gpt-5.1-codex`
+- inspection and severity framing
+- homeowner / landlord / commercial talk tracks
+- estimate path options and finance framing
+- referral follow-up and objection handling
+- 3 campaign angles with video hooks and storyboards
+- a hero media concept via the `wuju.de5.net` image gateway
+
+## Endpoints
+
+- `GET /` structural console UI
+- `POST /api/console` full foundation workspace JSON
+- `POST /api/promo-pack` compatibility response for the old shape
+
+## Models / gateway
+
 - `grok-imagine-1.0`
 - `grok-imagine-1.0-edit`

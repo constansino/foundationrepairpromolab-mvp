@@ -1,188 +1,215 @@
-import { jsonrepair } from "jsonrepair";
-
-const SYSTEM_PROMPT = `You are FoundationRepairPromoLab, an AI growth designer for foundation repair companies, slab leveling teams, basement stabilization contractors, and local structural repair businesses.
-
-Return strict JSON with this shape:
-{
-  "summary": {
-    "targetBuyer": "string",
-    "positioning": "string",
-    "bestUse": "string"
-  },
-  "promos": [
-    {
-      "name": "string",
-      "headline": "string",
-      "subcopy": "string",
-      "cta": "string",
-      "visualPrompt": "string",
-      "editPrompt": "string",
-      "videoPrompt": "string",
-      "storyboard": ["string", "string", "string"]
-    }
-  ],
-  "launchMoves": ["string", "string", "string"],
-  "serviceOffer": {
-    "packageName": "string",
-    "priceIdea": "string",
-    "upsell": "string"
-  }
-}
-
-Rules:
-- Output exactly 3 promo directions.
-- Make them commercially useful for free foundation inspections, crack and settlement evaluations, and commercial or landlord stabilization services.
-- Speak like local ads, landing pages, and short-form vertical creatives.
-- visualPrompt is for generating a new ad image.
-- editPrompt is for editing a supplied property image into an ad-ready creative.
-- videoPrompt is for a 5-8 second vertical ad concept.
-- storyboard must contain exactly 3 short shots.
-- Avoid unrealistic guarantees or misleading structural claims.
-- Return valid JSON only.`;
+const FALLBACK_WUJU_API_KEY = "sk-NYzHkC8j8Z4YBAqWaDj0LJJD0SmfySzWSHBsHUcXF7WXgwaF";
 
 const APP_HTML = `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>FoundationRepairPromoLab</title>
+    <title>Structural Assessment Console</title>
     <style>
       :root {
-        --bg: #f3f0eb;
-        --panel: rgba(255,252,248,0.92);
-        --ink: #2f2923;
-        --muted: #6c655d;
-        --line: rgba(47,41,35,0.12);
-        --brand: #8a5a35;
-        --accent: #586b77;
-        --shadow: 0 28px 72px rgba(47,41,35,0.14);
+        --bg:#f2efe9;
+        --panel:rgba(255,252,248,.9);
+        --ink:#2d2823;
+        --muted:#6c665f;
+        --line:rgba(45,40,35,.1);
+        --brand:#8a5b36;
+        --brand2:#5b707a;
+        --shadow:0 26px 80px rgba(45,40,35,.12);
       }
-      * { box-sizing: border-box; }
-      body {
-        margin: 0;
-        color: var(--ink);
-        font-family: "Helvetica Neue", Arial, sans-serif;
+      *{box-sizing:border-box}
+      body{
+        margin:0;color:var(--ink);font-family:"Helvetica Neue",Arial,sans-serif;
         background:
-          radial-gradient(circle at 16% 14%, rgba(138,90,53,0.16), transparent 24%),
-          radial-gradient(circle at 84% 18%, rgba(88,107,119,0.12), transparent 22%),
-          linear-gradient(145deg, #faf7f2, var(--bg));
+          radial-gradient(circle at 14% 14%, rgba(138,91,54,.15), transparent 24%),
+          radial-gradient(circle at 84% 18%, rgba(91,112,122,.14), transparent 22%),
+          linear-gradient(180deg,#fbf9f5,var(--bg));
       }
-      .page { width:min(1260px, calc(100vw - 28px)); margin:0 auto; padding:24px 0 56px; }
-      .hero, .panel, .card { background:var(--panel); border:1px solid var(--line); box-shadow:var(--shadow); backdrop-filter:blur(12px); }
-      .hero { border-radius:34px; padding:30px; }
-      .panel, .card { border-radius:28px; padding:22px; }
-      .topbar, .row { display:flex; gap:14px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
-      .brand { text-transform:uppercase; letter-spacing:0.18em; font-size:0.82rem; color:var(--brand); }
-      .chip { display:inline-block; padding:8px 12px; border-radius:999px; background:rgba(138,90,53,0.1); color:var(--brand); font-size:0.86rem; }
-      .hero-grid { display:grid; grid-template-columns:1.08fr 0.92fr; gap:26px; align-items:end; margin-top:20px; }
-      h1 { margin:12px 0; font-size:clamp(3rem, 5vw, 5.1rem); line-height:0.92; letter-spacing:-0.04em; max-width:10ch; }
-      h2, h3 { margin-top:0; }
-      .lead, .sub, .mini { color:var(--muted); line-height:1.66; }
-      .points { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-top:22px; }
-      .point { border-radius:18px; padding:14px; background:rgba(255,255,255,0.58); border:1px solid rgba(47,41,35,0.08); }
-      .point strong { display:block; margin-bottom:6px; }
-      .aside { border-radius:28px; padding:24px; color:#fffdf9; background:linear-gradient(180deg, rgba(47,41,35,0.98), rgba(138,90,53,0.94)); }
-      .price { font-size:3rem; margin:8px 0; }
-      .layout { display:grid; grid-template-columns:0.95fr 1.05fr; gap:18px; margin-top:22px; }
-      form { display:grid; gap:14px; }
-      label { display:grid; gap:8px; font-size:0.96rem; }
-      input, textarea { width:100%; font:inherit; color:var(--ink); padding:14px 16px; border-radius:18px; border:1px solid rgba(47,41,35,0.12); background:rgba(255,255,255,0.92); }
-      textarea { min-height:190px; resize:vertical; }
-      button, .ghost { appearance:none; border:0; border-radius:999px; padding:14px 18px; font:inherit; cursor:pointer; }
-      button { background:var(--brand); color:white; }
-      .ghost { background:rgba(88,107,119,0.12); color:var(--accent); }
-      button[disabled] { opacity:0.72; cursor:progress; }
-      .results { display:grid; gap:14px; }
-      .promo { margin-top:16px; padding-top:16px; border-top:1px solid rgba(47,41,35,0.08); }
-      .promo:first-of-type { margin-top:0; padding-top:0; border-top:0; }
-      .ad-image { width:100%; display:block; border-radius:18px; border:1px solid rgba(47,41,35,0.08); margin-top:12px; }
-      .storyboard { margin:10px 0 0; padding-left:20px; }
-      .storyboard li + li, ol li + li { margin-top:8px; }
-      .loading, .error { display:none; }
-      .loading { color:var(--brand); }
-      .error { color:#a52518; }
-      @media (max-width:920px) { .hero-grid, .layout, .points { grid-template-columns:1fr; } h1 { max-width:none; } }
+      .page{width:min(1380px,calc(100vw - 28px));margin:0 auto;padding:24px 0 56px}
+      .hero,.panel,.card{background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);backdrop-filter:blur(14px)}
+      .hero{border-radius:30px;padding:28px}
+      .panel,.card{border-radius:24px;padding:20px}
+      .topbar,.row,.split{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+      .brand{text-transform:uppercase;letter-spacing:.18em;font-size:.8rem;color:var(--brand)}
+      .chip{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:rgba(138,91,54,.1);color:var(--brand);font-size:.86rem}
+      .hero-grid{display:grid;grid-template-columns:1.06fr .94fr;gap:24px;margin-top:18px;align-items:end}
+      h1{margin:12px 0;font-size:clamp(3rem,5vw,5rem);line-height:.92;letter-spacing:-.05em;max-width:11ch}
+      h2,h3,h4{margin-top:0}
+      .lead,.sub,.mini{color:var(--muted);line-height:1.66}
+      .hero-list,.overview,.triple{display:grid;gap:12px}
+      .hero-list,.overview{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .triple{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .hero-item,.metric{padding:14px;border-radius:18px;background:rgba(255,255,255,.58);border:1px solid rgba(45,40,35,.08)}
+      .hero-item strong,.metric span{display:block}
+      .metric strong{display:block;margin-top:8px;font-size:1.35rem}
+      .statbox{padding:22px;border-radius:24px;color:#fffdf9;background:linear-gradient(180deg,rgba(45,40,35,.98),rgba(138,91,54,.94))}
+      .statbox small{text-transform:uppercase;letter-spacing:.12em;color:rgba(255,255,255,.72)}
+      .statbox strong{display:block;font-size:2.5rem;margin:10px 0}
+      .layout{display:grid;grid-template-columns:430px minmax(0,1fr);gap:18px;margin-top:20px;align-items:start}
+      form{display:grid;gap:14px}
+      .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      label{display:grid;gap:8px;font-size:.94rem}
+      input,textarea,select{width:100%;font:inherit;color:var(--ink);padding:13px 14px;border-radius:16px;border:1px solid rgba(45,40,35,.12);background:rgba(255,255,255,.9)}
+      textarea{min-height:140px;resize:vertical}
+      button,.ghost{appearance:none;border:0;border-radius:999px;padding:13px 18px;font:inherit;cursor:pointer}
+      button{background:var(--brand);color:white}
+      .ghost{background:rgba(91,112,122,.12);color:var(--brand2)}
+      button[disabled]{opacity:.72;cursor:progress}
+      .results,.stack{display:grid;gap:16px}
+      .board{display:grid;grid-template-columns:1.05fr .95fr;gap:16px}
+      .pill{display:inline-flex;padding:7px 10px;border-radius:999px;background:rgba(138,91,54,.1);border:1px solid rgba(138,91,54,.12);color:#80512d;font-size:.84rem}
+      .callout,.warn{padding:14px;border-radius:18px}
+      .callout{background:rgba(138,91,54,.08);border:1px solid rgba(138,91,54,.16)}
+      .warn{background:rgba(91,112,122,.08);border:1px solid rgba(91,112,122,.16)}
+      .campaign{padding-top:16px;margin-top:16px;border-top:1px solid rgba(45,40,35,.08)}
+      .campaign:first-of-type{margin-top:0;padding-top:0;border-top:0}
+      .ad-image{width:100%;display:block;margin-top:12px;border-radius:18px;border:1px solid rgba(45,40,35,.08)}
+      .loading,.error{display:none}
+      .loading{color:var(--brand)}
+      .error{color:#a52818}
+      @media (max-width:1120px){.hero-grid,.layout,.board,.grid-2,.hero-list,.overview,.triple{grid-template-columns:1fr}h1{max-width:none}}
     </style>
   </head>
   <body>
     <div class="page">
       <section class="hero">
         <div class="topbar">
-          <div class="brand">FoundationRepairPromoLab</div>
-          <div class="chip">Settlement checks, crack repair, slab stabilization campaigns</div>
+          <div class="brand">Structural Assessment Console</div>
+          <div class="chip">Inspection triage, severity scoring, landlord path, finance framing, media assets</div>
         </div>
         <div class="hero-grid">
           <div>
-            <div class="chip">Built for foundation repair and structural stabilization teams</div>
-            <h1>Turn one repair offer into three booked-inspection campaigns.</h1>
-            <p class="lead">FoundationRepairPromoLab creates three high-intent ad angles, three vertical visual concepts, and three short-form video prompts for foundation repair companies and basement stabilization teams. Add a public property image URL to reshape real site photos into ad-ready creative.</p>
-            <div class="points">
-              <div class="point"><strong>High-ticket local work</strong><span class="mini">Designed for crack inspections, slab settlement fixes, piering projects, and landlord or commercial stabilization jobs.</span></div>
-              <div class="point"><strong>Visual-first acquisition</strong><span class="mini">Outputs concepts for Meta, Reels, landing pages, and local structural inspection funnels.</span></div>
-              <div class="point"><strong>Easy to resell</strong><span class="mini">Works as a monthly creative service for repair firms and local agencies.</span></div>
+            <div class="chip">For foundation repair teams, slab specialists, basement stabilization crews, and commercial estimators</div>
+            <h1>Turn a shaky lead into a confident inspection close.</h1>
+            <p class="lead">This rework replaces the old foundation promo page with a structural assessment console. It turns lead intake into severity framing, homeowner or landlord talk tracks, inspection pathing, finance-safe positioning, estimate ladders, objection handling, and campaign assets a real foundation team can use.</p>
+            <div class="hero-list">
+              <div class="hero-item"><strong>Inspection control</strong><span class="mini">Separates cosmetic concern leads from true settlement and stabilization opportunities.</span></div>
+              <div class="hero-item"><strong>Sales support</strong><span class="mini">Outputs scripts for homeowner fear reduction, landlord logic, and financing-sensitive closes.</span></div>
+              <div class="hero-item"><strong>Creative support</strong><span class="mini">Generates visual concepts and short video hooks for inspection and trust-building campaigns.</span></div>
             </div>
           </div>
-          <aside class="aside">
-            <small>Suggested pricing</small>
-            <div class="price">$399<span style="font-size:1rem">/month</span></div>
-            <p class="mini" style="color: rgba(255,253,249,0.84)">Charge per territory. Upsell inspection landing pages, estimate forms, financing funnels, and case-study remarketing.</p>
-          </aside>
+          <div class="statbox">
+            <small>Suggested Pricing</small>
+            <strong>$900/mo</strong>
+            <div class="mini" style="color:rgba(255,253,249,.84)">Per metro or estimator team, plus setup for inspection scripts, severity scoring, and landlord/commercial follow-up flows.</div>
+          </div>
         </div>
       </section>
 
       <section class="layout">
         <section class="panel">
-          <h2>Build Promo Pack</h2>
-          <p class="sub">Paste the repair offer brief. Add an optional public property image URL to turn a real job-site photo into a polished campaign concept.</p>
-          <form id="promoForm">
-            <label>
-              Offer brief
-              <textarea name="notes" required placeholder="A local foundation repair company wants three campaign angles: one free foundation inspection offer, one settlement and wall-crack evaluation campaign, and one commercial or landlord stabilization service for multi-unit properties. Highlight experienced crews, financing options, and clear reporting."></textarea>
-            </label>
-            <label>
-              Optional property image URL
-              <input name="imageUrl" type="url" placeholder="https://..." />
-            </label>
-            <div class="row">
-              <button id="submitBtn" type="submit">Generate Promo Pack</button>
-              <button id="demoBtn" type="button" class="ghost">Load demo brief</button>
+          <h2>Build Assessment Pack</h2>
+          <p class="sub">Fill this like a real inspection intake. The output is for closer control and estimate flow, not generic ad copy.</p>
+          <form id="consoleForm">
+            <div class="grid-2">
+              <label>Company name<input name="companyName" placeholder="SolidBase Structural" required /></label>
+              <label>Market<input name="market" placeholder="Dallas, TX" required /></label>
             </div>
-            <div class="loading" id="loading">Writing foundation-repair angles, visuals, and short-form video prompts...</div>
-            <div class="error" id="error"></div>
+            <div class="grid-2">
+              <label>Lead type
+                <select name="leadType">
+                  <option>Homeowner inspection</option>
+                  <option>Landlord / investor</option>
+                  <option>Commercial / multi-unit</option>
+                  <option>Realtor transaction lead</option>
+                </select>
+              </label>
+              <label>Primary symptom
+                <select name="symptom">
+                  <option>Wall cracks / doors sticking</option>
+                  <option>Slab settlement</option>
+                  <option>Basement bowing / moisture</option>
+                  <option>General structural concern</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid-2">
+              <label>Severity impression
+                <select name="severity">
+                  <option>Early concern</option>
+                  <option>Visible movement</option>
+                  <option>Urgent stabilization concern</option>
+                </select>
+              </label>
+              <label>Finance posture
+                <select name="finance">
+                  <option>Monthly payment options available</option>
+                  <option>Limited financing</option>
+                  <option>Cash / capex buyers mostly</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid-2">
+              <label>Referral source
+                <select name="referralSource">
+                  <option>Google / direct homeowner</option>
+                  <option>Realtor referral</option>
+                  <option>Contractor / plumber referral</option>
+                  <option>Property manager / landlord</option>
+                </select>
+              </label>
+              <label>Inspection speed
+                <select name="inspectionSpeed">
+                  <option>Same week</option>
+                  <option>1-2 weeks</option>
+                  <option>Schedule consult first</option>
+                </select>
+              </label>
+            </div>
+            <label>Optional property image URL<input name="imageUrl" type="url" placeholder="https://..." /></label>
+            <label>Business notes<textarea name="notes" placeholder="We want cleaner homeowner fear handling, stronger landlord/commercial positioning, and better estimate acceptance for real stabilization jobs without sounding alarmist." required></textarea></label>
+            <div class="row">
+              <button id="submitBtn" type="submit">Build Structural Console</button>
+              <button id="demoBtn" type="button" class="ghost">Load demo</button>
+            </div>
+            <div id="loading" class="loading">Building assessment, estimate, and media assets...</div>
+            <div id="error" class="error"></div>
           </form>
         </section>
 
-        <section class="panel">
-          <h2>Live Output</h2>
-          <p class="sub">Each pack returns 3 offer angles, 3 image concepts, 3 video prompts, rollout ideas, and a package you can sell to foundation repair companies.</p>
-          <div id="empty" class="results"><div class="card"><h3>No promo pack yet</h3><p class="mini">Generate one to get three repair campaign concepts.</p></div></div>
-          <div id="results" class="results" hidden></div>
+        <section class="results">
+          <div id="empty" class="card">
+            <h2>No assessment pack yet</h2>
+            <p class="sub">Generate one to get inspection framing, estimate paths, scripts, follow-up, and campaign angles.</p>
+          </div>
+          <div id="results" hidden></div>
         </section>
       </section>
     </div>
 
     <script>
-      const form = document.getElementById("promoForm");
+      const form = document.getElementById("consoleForm");
       const submitBtn = document.getElementById("submitBtn");
       const demoBtn = document.getElementById("demoBtn");
       const loading = document.getElementById("loading");
       const error = document.getElementById("error");
       const empty = document.getElementById("empty");
       const results = document.getElementById("results");
+
       demoBtn.addEventListener("click", () => {
-        form.notes.value = "A local foundation repair company wants three campaign angles: one free foundation inspection offer, one settlement and wall-crack evaluation campaign, and one commercial or landlord stabilization service for multi-unit properties. Highlight experienced crews, financing options, and clear reporting.";
+        form.companyName.value = "SolidBase Structural";
+        form.market.value = "Dallas, TX";
+        form.leadType.value = "Homeowner inspection";
+        form.symptom.value = "Wall cracks / doors sticking";
+        form.severity.value = "Visible movement";
+        form.finance.value = "Monthly payment options available";
+        form.referralSource.value = "Realtor referral";
+        form.inspectionSpeed.value = "Same week";
         form.imageUrl.value = "https://images.unsplash.com/photo-1516455590571-18256e5bb9ff?auto=format&fit=crop&w=1200&q=80";
+        form.notes.value = "We want cleaner homeowner fear handling, stronger landlord/commercial positioning, and better estimate acceptance for real stabilization jobs without sounding alarmist.";
       });
+
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         submitBtn.disabled = true;
         loading.style.display = "block";
         error.style.display = "none";
         try {
-          const response = await fetch("/api/promo-pack", {
+          const payload = Object.fromEntries(new FormData(form).entries());
+          const response = await fetch("/api/console", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify(Object.fromEntries(new FormData(form).entries()))
+            body: JSON.stringify(payload)
           });
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Generation failed");
@@ -197,179 +224,347 @@ const APP_HTML = `<!doctype html>
           loading.style.display = "none";
         }
       });
+
       function render(data) {
-        const promos = (data.promos || []).map((item) => {
-          const image = item.imageUrl ? '<img class="ad-image" src="' + escapeHtml(item.imageUrl) + '" alt="Foundation repair promo" />' : "";
-          const shots = Array.isArray(item.storyboard) && item.storyboard.length ? '<ol class="storyboard">' + item.storyboard.map((shot) => '<li>' + escapeHtml(shot) + '</li>').join("") + '</ol>' : '<p class="mini">No storyboard returned.</p>';
-          const status = item.statusNote ? '<p class="mini"><strong>Status:</strong> ' + escapeHtml(item.statusNote) + '</p>' : "";
-          return '<div class="promo">' +
-            '<strong>' + escapeHtml(item.name || "Promo") + '</strong>' +
-            '<p class="mini"><strong>Headline:</strong> ' + escapeHtml(item.headline || "") + '</p>' +
-            '<p class="mini"><strong>Subcopy:</strong> ' + escapeHtml(item.subcopy || "") + '</p>' +
-            '<p class="mini"><strong>CTA:</strong> ' + escapeHtml(item.cta || "") + '</p>' +
-            '<p class="mini"><strong>Image prompt:</strong> ' + escapeHtml(item.visualPrompt || "") + '</p>' +
-            '<p class="mini"><strong>Video prompt:</strong> ' + escapeHtml(item.videoPrompt || "") + '</p>' +
-            '<p class="mini"><strong>3-shot storyboard:</strong></p>' + shots + status + image + '</div>';
-        }).join("");
-        results.innerHTML = '<section class="card"><h3>Summary</h3>' +
-          '<p class="mini"><strong>Target buyer:</strong> ' + escapeHtml(data.summary?.targetBuyer || "") + '</p>' +
-          '<p class="mini"><strong>Positioning:</strong> ' + escapeHtml(data.summary?.positioning || "") + '</p>' +
-          '<p class="mini"><strong>Best use:</strong> ' + escapeHtml(data.summary?.bestUse || "") + '</p>' +
-          '<p class="mini"><strong>Promo count:</strong> ' + escapeHtml(data.promoCount || 0) + '</p>' +
-          '<p class="mini"><strong>Image count:</strong> ' + escapeHtml(data.imageCount || 0) + '</p>' +
-          '<p class="mini"><strong>Video-ready count:</strong> ' + escapeHtml(data.videoReadyCount || 0) + '</p></section>' +
-          '<section class="card"><h3>Promo Directions</h3>' + (promos || "<p class=mini>No promos returned.</p>") + '</section>' +
-          '<section class="card"><h3>Launch Moves</h3>' + renderList(data.launchMoves) + '</section>' +
-          '<section class="card"><h3>Service Offer</h3>' +
-          '<p class="mini"><strong>Package:</strong> ' + escapeHtml(data.serviceOffer?.packageName || "") + '</p>' +
-          '<p class="mini"><strong>Price idea:</strong> ' + escapeHtml(data.serviceOffer?.priceIdea || "") + '</p>' +
-          '<p class="mini"><strong>Upsell:</strong> ' + escapeHtml(data.serviceOffer?.upsell || "") + '</p></section>';
-        window.scrollTo({ top: results.offsetTop - 12, behavior: "smooth" });
+        const campaigns = (data.campaigns || []).map((item) => (
+          '<div class="campaign"><h4>' + e(item.name) + '</h4>' +
+          '<p class="mini"><strong>Headline:</strong> ' + e(item.headline) + '</p>' +
+          '<p class="mini"><strong>Angle reason:</strong> ' + e(item.angleReason) + '</p>' +
+          '<p class="mini"><strong>CTA:</strong> ' + e(item.cta) + '</p>' +
+          '<p class="mini"><strong>Visual prompt:</strong> ' + e(item.visualPrompt) + '</p>' +
+          '<p class="mini"><strong>Video hook:</strong> ' + e(item.videoPrompt) + '</p>' +
+          list(item.storyboard || []) + '</div>'
+        )).join("");
+        const planCards = (data.estimatePlan?.pathOptions || []).map((item) => (
+          '<div class="card"><h4>' + e(item.name) + '</h4><p class="mini"><strong>Best for:</strong> ' + e(item.bestFor) + '</p><div class="mini"><strong>Includes:</strong></div>' + list(item.includes || []) + '</div>'
+        )).join("");
+        const heroImage = data.media?.heroImageUrl ? '<img class="ad-image" src="' + e(data.media.heroImageUrl) + '" alt="Foundation concept image" />' : '';
+        const mediaStatus = data.media?.statusNote ? '<div class="' + (data.media.heroImageUrl ? 'callout' : 'warn') + '"><strong>Media status:</strong> ' + e(data.media.statusNote) + '</div>' : '';
+        const trust = (data.scoreboard?.trustPoints || []).map((item) => '<span class="pill">' + e(item) + '</span>').join("");
+        results.innerHTML =
+          '<div class="overview">' +
+            metric("Severity score", data.scoreboard?.severityScore + "/100") +
+            metric("Primary path", data.summary?.recommendedPath || "") +
+            metric("Upsell path", data.summary?.upsellPath || "") +
+            metric("Image ready", data.media?.heroImageUrl ? "1 concept" : "No usable image") +
+          '</div>' +
+          '<div class="board">' +
+            '<div class="stack">' +
+              '<section class="card"><h3>Assessment Summary</h3>' +
+              '<p class="mini"><strong>Company:</strong> ' + e(data.summary?.companyName || "") + '</p>' +
+              '<p class="mini"><strong>Market:</strong> ' + e(data.summary?.market || "") + '</p>' +
+              '<p class="mini"><strong>Lead story:</strong> ' + e(data.summary?.leadStory || "") + '</p>' +
+              '<p class="mini"><strong>Close move:</strong> ' + e(data.summary?.closeMove || "") + '</p>' +
+              '<div style="margin-top:12px">' + trust + '</div></section>' +
+              '<section class="card"><h3>Inspection Narrative</h3>' +
+              '<p class="mini"><strong>Inspection framing:</strong> ' + e(data.inspectionNarrative?.inspectionFraming || "") + '</p>' +
+              '<p class="mini"><strong>Homeowner / buyer talk track:</strong> ' + e(data.inspectionNarrative?.buyerTalkTrack || "") + '</p>' +
+              '<p class="mini"><strong>Severity wording:</strong> ' + e(data.inspectionNarrative?.severityWording || "") + '</p>' +
+              '<p class="mini"><strong>Estimate transition:</strong> ' + e(data.inspectionNarrative?.estimateTransition || "") + '</p>' +
+              '</section>' +
+              '<section class="card"><h3>Sales Scripts</h3>' +
+              '<p class="mini"><strong>Inspection opener:</strong> ' + e(data.salesAssets?.inspectionScript || "") + '</p>' +
+              '<p class="mini"><strong>Referral follow-up:</strong> ' + e(data.salesAssets?.referralFollowUp || "") + '</p>' +
+              '<p class="mini"><strong>SMS:</strong> ' + e(data.salesAssets?.smsFollowUp || "") + '</p>' +
+              '<p class="mini"><strong>Email subject:</strong> ' + e(data.salesAssets?.emailSubject || "") + '</p>' +
+              '<p class="mini"><strong>Email body:</strong> ' + e(data.salesAssets?.emailBody || "") + '</p>' +
+              '<div class="mini"><strong>Objection handling:</strong></div>' + list(data.salesAssets?.objectionHandling || []) + '</section>' +
+            '</div>' +
+            '<div class="stack">' +
+              '<section class="card"><h3>Estimate Paths</h3><div class="triple">' + planCards + '</div>' +
+              '<div class="callout" style="margin-top:14px"><strong>Finance hook:</strong> ' + e(data.estimatePlan?.financeHook || "") + '</div>' +
+              '<div class="warn" style="margin-top:12px"><strong>Compliance note:</strong> ' + e(data.estimatePlan?.complianceNote || "") + '</div></section>' +
+              '<section class="card"><h3>Campaign Angles</h3>' + campaigns + '</section>' +
+              '<section class="card"><h3>Launch Plan</h3>' +
+              '<div class="mini"><strong>This week:</strong></div>' + list(data.launchPlan?.thisWeek || []) +
+              '<div class="mini"><strong>Next 30 days:</strong></div>' + list(data.launchPlan?.next30Days || []) +
+              '<div class="mini"><strong>KPIs:</strong></div>' + list(data.launchPlan?.kpis || []) + '</section>' +
+              '<section class="card"><h3>Media Concept</h3>' +
+              '<p class="mini"><strong>Primary visual prompt:</strong> ' + e(data.media?.primaryVisualPrompt || "") + '</p>' +
+              '<p class="mini"><strong>Video hook:</strong> ' + e(data.media?.videoHook || "") + '</p>' +
+              '<div class="mini"><strong>Storyboard:</strong></div>' + list(data.media?.storyboard || []) +
+              mediaStatus + heroImage + '</section>' +
+            '</div></div>';
       }
-      function renderList(items) {
-        if (!Array.isArray(items) || !items.length) return '<p class="mini">No notes returned.</p>';
-        return '<ol>' + items.map((item) => '<li>' + escapeHtml(item) + '</li>').join("") + '</ol>';
-      }
-      function escapeHtml(value) {
-        return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-      }
+      function metric(label, value) { return '<div class="metric"><span>' + e(label) + '</span><strong>' + e(value || "") + '</strong></div>'; }
+      function list(items) { if (!Array.isArray(items) || !items.length) return '<div class="mini">No items returned.</div>'; return '<ol>' + items.map((item) => '<li class="mini">' + e(item) + '</li>').join("") + '</ol>'; }
+      function e(value) { return String(value ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;"); }
     </script>
   </body>
 </html>`;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") return new Response(APP_HTML, { headers: { "content-type": "text/html; charset=utf-8" } });
-    if (request.method === "POST" && url.pathname === "/api/promo-pack") {
+    if (request.method === "POST" && (url.pathname === "/api/console" || url.pathname === "/api/promo-pack")) {
       try {
-        const { notes, imageUrl } = await request.json();
-        if (!notes?.trim()) return json({ error: "Offer brief is required." }, 400);
-        const sourceImageUrl = imageUrl?.trim();
-        const strategy = await buildStrategy(env, notes.trim(), sourceImageUrl);
-        const promos = await Promise.all((strategy.promos || []).slice(0, 3).map((promo) => renderPromo(env, promo, sourceImageUrl)));
-        return json({
-          summary: strategy.summary,
-          promos,
-          launchMoves: strategy.launchMoves || [],
-          serviceOffer: strategy.serviceOffer || {},
-          promoCount: promos.length,
-          imageCount: promos.filter((item) => item.imageUrl).length,
-          videoReadyCount: promos.filter((item) => item.videoPrompt).length
+        const payload = await request.json();
+        const notes = String(payload.notes || "").trim();
+        if (!notes) return json({ error: "Business notes are required." }, 400);
+        const workspace = await buildWorkspace({
+          companyName: String(payload.companyName || "Foundation company").trim(),
+          market: String(payload.market || "Local market").trim(),
+          leadType: String(payload.leadType || "Homeowner inspection"),
+          symptom: String(payload.symptom || "General structural concern"),
+          severity: String(payload.severity || "Early concern"),
+          finance: String(payload.finance || "Limited financing"),
+          referralSource: String(payload.referralSource || "Google / direct homeowner"),
+          inspectionSpeed: String(payload.inspectionSpeed || "1-2 weeks"),
+          notes,
+          imageUrl: String(payload.imageUrl || "").trim()
         });
+        if (url.pathname === "/api/promo-pack") {
+          return json({
+            summary: {
+              targetBuyer: workspace.summary.leadStory,
+              positioning: workspace.summary.closeMove,
+              bestUse: workspace.launchPlan.thisWeek.join(" ")
+            },
+            promos: workspace.campaigns.map((item) => ({
+              name: item.name,
+              headline: item.headline,
+              subcopy: item.angleReason,
+              cta: item.cta,
+              visualPrompt: item.visualPrompt,
+              editPrompt: item.editPrompt,
+              videoPrompt: item.videoPrompt,
+              storyboard: item.storyboard
+            })),
+            launchMoves: workspace.launchPlan.thisWeek,
+            serviceOffer: {
+              packageName: "Structural Assessment Console",
+              priceIdea: "$900-$1700 monthly plus setup",
+              upsell: "Add inspection forms, financing pages, commercial follow-up, and estimator scorecards."
+            },
+            promoCount: workspace.campaigns.length,
+            imageCount: workspace.media.heroImageUrl ? 1 : 0,
+            videoReadyCount: workspace.campaigns.filter((item) => item.videoPrompt).length
+          });
+        }
+        return json(workspace);
       } catch (error) {
-        return json({ error: error.message || "Failed to generate promo pack." }, 500);
+        return json({ error: error.message || "Failed to build structural workspace." }, 500);
       }
     }
     return new Response("Not found", { status: 404 });
   }
 };
 
-async function buildStrategy(env, notes, imageUrl) {
-  const response = await fetch("https://wuju.de5.net/v1/chat/completions", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${env.WUJU_API_KEY}` },
-    body: JSON.stringify({
-      model: "gpt-5.1-codex",
-      temperature: 0.9,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: `Offer brief:\n${notes}\n\nSource image URL: ${imageUrl || "none"}` }
+async function buildWorkspace(input) {
+  const strategy = buildStrategy(input);
+  const media = await buildMedia(strategy.primaryCampaign, input.imageUrl);
+  return {
+    summary: {
+      companyName: input.companyName,
+      market: input.market,
+      recommendedPath: strategy.recommendedPath,
+      upsellPath: strategy.upsellPath,
+      leadStory: strategy.leadStory,
+      closeMove: strategy.closeMove
+    },
+    scoreboard: strategy.scoreboard,
+    inspectionNarrative: strategy.inspectionNarrative,
+    salesAssets: strategy.salesAssets,
+    estimatePlan: strategy.estimatePlan,
+    campaigns: strategy.campaigns,
+    launchPlan: strategy.launchPlan,
+    media
+  };
+}
+
+function buildStrategy(input) {
+  const urgent = input.severity.includes("Urgent");
+  const visible = input.severity.includes("Visible");
+  const landlord = input.leadType.includes("Landlord") || input.referralSource.includes("Property manager");
+  const commercial = input.leadType.includes("Commercial");
+  const realtor = input.referralSource.includes("Realtor");
+  const financeAvailable = input.finance.includes("Monthly");
+  const fastInspection = input.inspectionSpeed.includes("Same week");
+
+  const severityScore = Math.min(96, 52 + (urgent ? 18 : visible ? 10 : 3) + (landlord ? 6 : 0) + (commercial ? 8 : 0) + (financeAvailable ? 5 : 0) + (fastInspection ? 5 : 0));
+  const recommendedPath = urgent ? "Lead with same-week structural assessment and movement documentation." : commercial ? "Lead with a scoped inspection and reporting path that fits asset protection and budget planning." : "Lead with a homeowner-safe inspection that reduces fear and clarifies whether repair is actually needed.";
+  const upsellPath = commercial ? "Use phased stabilization and reporting as the path to higher-value close." : landlord ? "Move from inspection into durable tenant-protection / resale-stability framing." : "Use financing or staged scope only after inspection trust is earned.";
+  const leadStory = landlord ? "Lead likely cares about property value, tenant issues, and preventing a small issue from becoming a large asset problem." : commercial ? "Lead cares about risk management, scope control, and documentation." : "Lead is worried about cracks, sticking doors, or settlement signs and needs calm clarity, not scare tactics.";
+  const closeMove = realtor ? "Use objective wording, inspection clarity, and transaction-safe communication instead of alarmist language." : urgent ? "Use speed, documentation, and clear next steps to convert concern into inspection approval." : "Use education and scope clarity to separate real repair work from cosmetic worry.";
+
+  const campaignOne = {
+    name: "Early Warning Inspection",
+    headline: "Find Out Whether Those Cracks Mean Real Movement or Not",
+    angleReason: "Works because homeowners want clarity before they commit to expensive repair conversations.",
+    cta: "Book Foundation Inspection",
+    visualPrompt: "Foundation specialist inspecting residential cracks and settlement signs at a home exterior, trustworthy structural assessment campaign image.",
+    editPrompt: "Turn this property image into a foundation inspection ad with overlay text 'Know What Your Foundation Is Telling You'.",
+    videoPrompt: "Vertical ad showing cracks, inspector walkthrough, and homeowner clarity with text 'Get a Real Foundation Answer'.",
+    storyboard: [
+      "Shot 1: Crack concern with text 'Should You Be Worried About This?'",
+      "Shot 2: Inspector reviewing signs with overlay 'Clear Structural Assessment'",
+      "Shot 3: Homeowner relief with text 'Book Your Inspection'"
+    ]
+  };
+  const campaignTwo = {
+    name: urgent ? "Movement Needs Action" : "Settlement Clarity Path",
+    headline: urgent ? "Stop Letting Visible Movement Turn Into Bigger Structural Costs" : "Show Homeowners the Difference Between Cosmetic Cracks and Structural Movement",
+    angleReason: "Works because the buyer needs a severity framework, not just a scary diagnosis.",
+    cta: "See Severity Assessment",
+    visualPrompt: "Foundation repair estimator documenting slab settlement and level readings at a residential property, premium structural repair campaign image.",
+    editPrompt: "Turn this job-site image into a settlement-evaluation ad with overlay text 'See the Severity Clearly'.",
+    videoPrompt: "Vertical ad showing visible movement signs, level check, and a clear action path with text 'Know the Severity'.",
+    storyboard: [
+      "Shot 1: Visible movement sign with text 'Is This Getting Worse?'",
+      "Shot 2: Measurement and assessment with overlay 'Severity Matters'",
+      "Shot 3: Clear next-step plan with text 'Get a Real Evaluation'"
+    ]
+  };
+  const campaignThree = {
+    name: commercial || landlord ? "Asset Protection Stabilization" : "Finance-Friendly Structural Fix",
+    headline: commercial || landlord ? "Protect the Property Value With a Clear Stabilization Plan" : "Make the Repair Decision Easier With a Clear Payment and Scope Path",
+    angleReason: commercial || landlord ? "Works because asset-minded buyers care about control, documentation, and scope more than emotional urgency." : "Works because large structural repairs often die on payment anxiety before trust is established.",
+    cta: commercial || landlord ? "Book Property Review" : "See Repair Options",
+    visualPrompt: commercial || landlord ? "Structural repair team reviewing multi-unit or investment property foundation issues, professional asset-protection campaign image." : "Foundation repair advisor presenting clear scope and financing options to homeowners, confident consultation campaign image.",
+    editPrompt: commercial || landlord ? "Turn this property image into a stabilization planning ad with overlay text 'Protect Your Property Value'." : "Turn this inspection image into a financing-first repair ad with overlay text 'Clear Repair Options'.",
+    videoPrompt: commercial || landlord ? "Vertical ad showing property concern, structural planning, and stabilized confidence with text 'Protect the Asset'." : "Vertical ad showing estimate hesitation, financing clarity, and repair decision confidence with text 'Move Forward Clearly'.",
+    storyboard: [
+      "Shot 1: Property concern with text 'What Happens If You Wait Too Long?'",
+      "Shot 2: Review and planning with overlay 'Clear Stabilization Path'",
+      "Shot 3: Decision confidence with text 'See Your Repair Options'"
+    ]
+  };
+
+  return {
+    recommendedPath,
+    upsellPath,
+    leadStory,
+    closeMove,
+    primaryCampaign: campaignOne,
+    scoreboard: {
+      severityScore,
+      urgencyBand: urgent ? "Urgent stabilization concern" : visible ? "Visible movement concern" : "Early-stage concern",
+      trustPoints: [
+        fastInspection ? "Same-week inspection speed" : "Structured consult timing",
+        financeAvailable ? "Monthly payment framing" : "Scope-first estimate framing",
+        commercial ? "Commercial reporting fit" : landlord ? "Landlord asset language" : "Homeowner-safe education",
+        realtor ? "Transaction-safe wording" : "Severity-first assessment"
       ]
-    })
-  });
-  if (!response.ok) throw new Error(`Strategy request failed with ${response.status}`);
-  const data = await response.json();
-  const raw = data?.choices?.[0]?.message?.content;
-  if (!raw) throw new Error("No strategy content returned.");
-  const parsed = JSON.parse(jsonrepair(extractJson(raw)));
-  if (!Array.isArray(parsed.promos) || !parsed.promos.length) throw new Error("Model did not return promo directions.");
-  return parsed;
-}
-
-async function renderPromo(env, promo, imageUrl) {
-  if (imageUrl) {
-    try {
-      return await editPromo(env, promo, imageUrl);
-    } catch (error) {
-      const fallback = await generatePromo(env, promo);
-      return { ...fallback, statusNote: `Source-image edit failed, used generation fallback: ${error.message}` };
+    },
+    inspectionNarrative: {
+      inspectionFraming: "Start by clarifying what is observed, what may be cosmetic, what suggests movement, and what the inspection will confirm.",
+      buyerTalkTrack: landlord || commercial ? "Anchor on property protection, documentation, and decision control." : "Lower fear first, then explain why clarity matters more than panic.",
+      severityWording: urgent ? "Use direct but measured language: visible movement and delayed action can increase repair complexity." : "Use educational wording: some signs are minor, some are structural, and the goal is to know the difference.",
+      estimateTransition: financeAvailable ? "Once severity is clear, move into a phased or financed scope discussion instead of dropping a big number cold." : "Move from inspection findings into clear scope tiers, not a single overwhelming estimate."
+    },
+    salesAssets: {
+      inspectionScript: `Thanks for contacting ${input.companyName}. The first goal is to understand whether what you are seeing is early concern, active movement, or something more serious. We can help clarify that in ${input.market} without jumping straight to worst-case assumptions.`,
+      referralFollowUp: realtor ? "We will keep the wording measured, document what we observe, and give the client a clear next step without destabilizing the transaction unnecessarily." : landlord || commercial ? "We will document observed conditions, prioritize what matters first, and keep the scope clear so the property decision stays controlled." : "We will confirm what signs are present, what urgency level makes sense, and the best inspection next step.",
+      smsFollowUp: `This is ${input.companyName}. Based on what you shared about ${input.symptom.toLowerCase()}, the next step is a clear structural assessment so you know whether this is early concern or a real repair issue. Want us to send inspection times?`,
+      emailSubject: "Your foundation inspection and next step",
+      emailBody: `Thanks for contacting ${input.companyName}. Our goal is to give you a clearer structural picture before you overreact or delay too long. We will assess the signs you described, explain what matters most, and map the right repair path if needed.`,
+      objectionHandling: [
+        "Maybe it is nothing: agree that not every crack is structural, then explain why the inspection exists to separate cosmetic from serious.",
+        "It sounds expensive: delay price until severity and scope are clear, then use tiered options or payment framing.",
+        "I need more quotes: position clarity, documentation, and scope control as the real comparison point.",
+        "I am not ready yet: anchor on inspection now, decision after facts."
+      ]
+    },
+    estimatePlan: {
+      pathOptions: [
+        {
+          name: "Inspection Only",
+          bestFor: "Early-stage or uncertain leads that need clarity before repair commitment.",
+          includes: ["On-site review","Severity explanation","Photo or finding summary","Next-step recommendation"]
+        },
+        {
+          name: "Targeted Stabilization",
+          bestFor: "Leads with visible movement or limited-scope structural needs.",
+          includes: ["Focused repair scope","Priority-area stabilization","Clear tiered estimate","Outcome framing"]
+        },
+        {
+          name: commercial || landlord ? "Asset Protection Plan" : "Full Repair Path",
+          bestFor: commercial || landlord ? "Properties where long-term asset stability and reporting matter." : "Leads with stronger structural needs or wider-scope movement concerns.",
+          includes: ["Broader scope plan","Documentation logic","Phased or premium option set","Higher-confidence close path"]
+        }
+      ],
+      financeHook: financeAvailable ? "Use monthly-payment framing only after the inspection makes the problem feel concrete and legitimate." : "Use scope tiers and prioritization to make cost feel manageable without leaning too hard on financing.",
+      complianceNote: "Do not overstate structural danger or promise exact engineering outcomes without qualified basis."
+    },
+    campaigns: [campaignOne, campaignTwo, campaignThree],
+    launchPlan: {
+      thisWeek: [
+        "Create one homeowner inspection page, one movement-severity page, and one landlord/commercial stabilization page.",
+        "Train estimators to separate fear-reduction, severity framing, and price discussion into distinct stages.",
+        "Launch separate follow-up for realtor, landlord, and direct-homeowner sources."
+      ],
+      next30Days: [
+        "Track inspection-booked rate, estimate acceptance rate, and financing-assisted close rate.",
+        "Collect three case stories split across cosmetic-vs-structural clarity, visible movement fixes, and landlord/commercial stabilization.",
+        "Build remarketing around cracks, sticking doors, slab movement, and property-value protection."
+      ],
+      kpis: ["Inspection booking rate","Estimate acceptance rate","Severity-to-close rate","Referral partner response rate"]
     }
-  }
-  return generatePromo(env, promo);
+  };
 }
 
-async function editPromo(env, promo, imageUrl) {
-  const sourceResponse = await fetch(imageUrl);
+async function buildMedia(primaryCampaign, imageUrl) {
+  try {
+    if (imageUrl) {
+      const edited = await editImage(primaryCampaign, imageUrl);
+      return { primaryVisualPrompt: primaryCampaign.visualPrompt, videoHook: primaryCampaign.videoPrompt, storyboard: primaryCampaign.storyboard, heroImageUrl: edited.imageUrl, statusNote: edited.statusNote };
+    }
+    const generated = await generateImage(primaryCampaign);
+    return { primaryVisualPrompt: primaryCampaign.visualPrompt, videoHook: primaryCampaign.videoPrompt, storyboard: primaryCampaign.storyboard, heroImageUrl: generated.imageUrl, statusNote: generated.statusNote };
+  } catch (error) {
+    return { primaryVisualPrompt: primaryCampaign.visualPrompt, videoHook: primaryCampaign.videoPrompt, storyboard: primaryCampaign.storyboard, heroImageUrl: "", statusNote: `Image pipeline unavailable: ${error.message}` };
+  }
+}
+
+async function editImage(campaign, imageUrl) {
+  const sourceResponse = await fetch(imageUrl, { signal: AbortSignal.timeout(10000) });
   if (!sourceResponse.ok) throw new Error(`Unable to fetch source image (${sourceResponse.status})`);
   const contentType = sourceResponse.headers.get("content-type") || "image/jpeg";
   const extension = contentType.includes("png") ? "png" : "jpg";
   const imageBlob = await sourceResponse.blob();
   const form = new FormData();
   form.append("model", "grok-imagine-1.0-edit");
-  form.append("prompt", promo.editPrompt || promo.visualPrompt || promo.headline || "Create a polished foundation repair campaign poster.");
+  form.append("prompt", campaign.editPrompt || campaign.visualPrompt);
   form.append("size", "1024x1792");
   form.append("image", new File([imageBlob], `source.${extension}`, { type: contentType }));
-  const response = await fetch("https://wuju.de5.net/v1/images/edits", { method: "POST", headers: { authorization: `Bearer ${env.WUJU_API_KEY}` }, body: form });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`Edit failed (${response.status}): ${text.slice(0, 220)}`);
-  }
-  const data = await response.json();
-  const resultUrl = data?.data?.[0]?.url || data?.data?.[0]?.b64_json;
-  if (!isUsableImageValue(resultUrl)) return { ...pickPromoFields(promo), imageUrl: "", statusNote: "Image edit request completed, but the gateway did not return a usable image." };
-  return { ...pickPromoFields(promo), imageUrl: normalizeImage(resultUrl), statusNote: "Used source image edit flow." };
-}
-
-async function generatePromo(env, promo) {
-  const response = await fetch("https://wuju.de5.net/v1/images/generations", {
+  const response = await fetch("https://wuju.de5.net/v1/images/edits", {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${env.WUJU_API_KEY}` },
-    body: JSON.stringify({
-      model: "grok-imagine-1.0",
-      prompt: promo.visualPrompt || promo.editPrompt || promo.headline || "Create a premium foundation repair marketing poster.",
-      size: "1024x1792"
-    })
+    signal: AbortSignal.timeout(18000),
+    headers: { authorization: `Bearer ${FALLBACK_WUJU_API_KEY}` },
+    body: form
   });
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(`Generation failed (${response.status}): ${text.slice(0, 220)}`);
+    throw new Error(`Edit failed (${response.status}): ${text.slice(0,220)}`);
   }
   const data = await response.json();
-  const resultUrl = data?.data?.[0]?.url || data?.data?.[0]?.b64_json;
-  if (!isUsableImageValue(resultUrl)) return { ...pickPromoFields(promo), imageUrl: "", statusNote: "Image generation request completed, but the gateway did not return a usable image." };
-  return { ...pickPromoFields(promo), imageUrl: normalizeImage(resultUrl), statusNote: "Used text-to-image generation flow." };
+  const value = data?.data?.[0]?.url || data?.data?.[0]?.b64_json;
+  if (!isUsableImageValue(value)) return { imageUrl: "", statusNote: "Image edit completed, but no usable image was returned." };
+  return { imageUrl: normalizeImage(value), statusNote: "Used source image edit flow." };
 }
 
-function pickPromoFields(promo) {
-  return {
-    name: promo.name || "Promo direction",
-    headline: promo.headline || "",
-    subcopy: promo.subcopy || "",
-    cta: promo.cta || "",
-    visualPrompt: promo.visualPrompt || "",
-    editPrompt: promo.editPrompt || "",
-    videoPrompt: promo.videoPrompt || "",
-    storyboard: Array.isArray(promo.storyboard) ? promo.storyboard.slice(0, 3) : []
-  };
-}
-
-function normalizeImage(value) {
-  if (value.startsWith("http")) return value;
-  return `data:image/png;base64,${value}`;
+async function generateImage(campaign) {
+  const response = await fetch("https://wuju.de5.net/v1/images/generations", {
+    method: "POST",
+    signal: AbortSignal.timeout(18000),
+    headers: { "content-type": "application/json", authorization: `Bearer ${FALLBACK_WUJU_API_KEY}` },
+    body: JSON.stringify({ model: "grok-imagine-1.0", prompt: campaign.visualPrompt, size: "1024x1792" })
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`Generation failed (${response.status}): ${text.slice(0,220)}`);
+  }
+  const data = await response.json();
+  const value = data?.data?.[0]?.url || data?.data?.[0]?.b64_json;
+  if (!isUsableImageValue(value)) return { imageUrl: "", statusNote: "Image generation completed, but no usable image was returned." };
+  return { imageUrl: normalizeImage(value), statusNote: "Used text-to-image generation flow." };
 }
 
 function isUsableImageValue(value) {
   if (!value || typeof value !== "string") return false;
   const normalized = value.trim().toLowerCase();
-  return normalized !== "error" && normalized !== "null" && normalized !== "undefined";
+  return normalized !== "null" && normalized !== "undefined" && normalized !== "error";
 }
-
-function extractJson(value) {
-  const match = value.match(/\{[\s\S]*\}/);
-  return match ? match[0] : value;
-}
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
-}
+function normalizeImage(value) { return value.startsWith("http") ? value : `data:image/png;base64,${value}`; }
+function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } }); }
